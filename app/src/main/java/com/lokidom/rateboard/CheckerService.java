@@ -240,6 +240,19 @@ public class CheckerService extends Service {
         });
     }
 
+    /** start the newest downloaded pages, once no page is being read */
+    void reloadEngineSoon() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (engine == null) return;
+                if (reading()) { main.postDelayed(this, 5000); return; }
+                engineReady = false;
+                extractJs = Web.read(CheckerService.this, "extract.js");
+                engine.loadUrl(Web.BASE + "engine.html");
+            }
+        });
+    }
+
     /** is any page being read right now */
     private boolean reading() {
         for (Slot s : slots.values()) if (s.token != null) return true;
