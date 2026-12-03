@@ -442,7 +442,7 @@ const DEFAULTS = {
   hot_minutes: 3, normal_minutes: 15, min_drop_rupees: 100, min_drop_percent: 1, model_cooldown_minutes: 15,
   alert_only_lowest: true, alert_back_in_stock: true, alert_better_offer: true, alert_out_of_stock: false,
   alert_price_rise: false, alert_system: false, gap_default: 8, gap_amazon: 12, gap_flipkart: 12,
-  page_timeout_seconds: 45, paused: false, rank_by_offer: false, assume_same_card: true,
+  page_timeout_seconds: 45, parallel_sites: 3, paused: false, rank_by_offer: false, assume_same_card: true,
   urgent_on: true, urgent_drop_percent: 15, urgent_alarm: true, my_banks: [],
   default_commission: 1000,
   commission_slabs: [[10000, 350], [15000, 500], [20000, 550], [30000, 800], [40000, 1000], [50000, 1100],

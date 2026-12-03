@@ -31,7 +31,7 @@ import java.util.List;
 
 /**
  * Runs in the background while checking is on. It holds two hidden browsers:
- * "engine" runs Rate Board's logic (engine.js), "shop" opens one product page at a time.
+ * "engine" runs Rate Board's logic (engine.js), one hidden browser per site opens product pages (several sites side by side).
  */
 public class CheckerService extends Service {
     static final String TAG = "RateBoard";
@@ -41,13 +41,10 @@ public class CheckerService extends Service {
     static final List<String> pending = new ArrayList<>();
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private WebView engine, shop;
+    private WebView engine;
     private boolean engineReady;
     private PowerManager.WakeLock wake;
     private String extractJs;
-    private String token, params;
-    private int injections, shopUses;
-    private boolean pageLoading;
     private long lastNote;
 
     public static void start(Context c) {
@@ -88,7 +85,6 @@ public class CheckerService extends Service {
         wake.acquire();
         extractJs = Web.read(this, "extract.js");
         setupEngine();
-        newShop();
         main.postDelayed(ticker, 4000);
     }
 
@@ -102,7 +98,7 @@ public class CheckerService extends Service {
         instance = null;
         main.removeCallbacksAndMessages(null);
         if (engine != null) engine.destroy();
-        if (shop != null) shop.destroy();
+        for (Slot sl : slots.values()) if (sl.view != null) sl.view.destroy();
         if (wake != null && wake.isHeld()) wake.release();
         super.onDestroy();
     }
@@ -145,90 +141,109 @@ public class CheckerService extends Service {
         engine.loadUrl(Web.BASE + "engine.html");
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private void newShop() {
-        if (shop != null) shop.destroy();
-        shopUses = 0;
-        shop = new WebView(this);
-        WebSettings s = shop.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setUserAgentString(DESKTOP_UA);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
-        s.setBlockNetworkImage(true);          // faster and less mobile data
-        s.setMediaPlaybackRequiresUserGesture(true);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(shop, true);
-        // the shop page can only hand back a result for the page it was asked to read
-        shop.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void result(String t, String json) { deliver(t, json); }
-        }, "RBX");
-        shop.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String url, Bitmap fav) { pageLoading = true; }
+    /** one hidden browser per site, so several sites are read side by side */
+    private final class Slot {
+        final String site;
+        WebView view;
+        String token, params;
+        int injections, uses;
+        boolean loading;
+        Slot(String site) { this.site = site; create(); }
 
-            @Override public void onPageFinished(WebView v, String url) {
-                if (!pageLoading) return;
-                pageLoading = false;
-                final String t = token;
-                if (t == null || injections >= 3) return;
-                injections++;
-                main.postDelayed(() -> {
-                    if (t.equals(token)) shop.evaluateJavascript("(" + extractJs + ")(" + params + ")", null);
-                }, 2500);
-            }
+        @SuppressLint("SetJavaScriptEnabled")
+        void create() {
+            if (view != null) view.destroy();
+            uses = 0;
+            view = new WebView(CheckerService.this);
+            WebSettings s = view.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setUserAgentString(DESKTOP_UA);
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setBlockNetworkImage(true);          // faster and less mobile data
+            s.setMediaPlaybackRequiresUserGesture(true);
+            CookieManager.getInstance().setAcceptCookie(true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
+            // the shop page can only hand back a result for the page it was asked to read
+            view.addJavascriptInterface(new Object() {
+                @JavascriptInterface public void result(String t, String json) { deliver(Slot.this, t, json); }
+            }, "RBX");
+            view.setWebViewClient(new WebViewClient() {
+                @Override public void onPageStarted(WebView v, String url, Bitmap fav) { loading = true; }
 
-            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame() && token != null) {
-                    deliver(token, "{\"error\":" + JSONObject.quote("net::" + err.getDescription()) + "}");
+                @Override public void onPageFinished(WebView v, String url) {
+                    if (!loading) return;
+                    loading = false;
+                    final String t = token;
+                    if (t == null || injections >= 3 || "about:blank".equals(url)) return;
+                    injections++;
+                    main.postDelayed(() -> {
+                        if (t.equals(token)) view.evaluateJavascript("(" + extractJs + ")(" + params + ")", null);
+                    }, 2500);
                 }
-            }
-        });
-        shop.layout(0, 0, 1366, 900);
+
+                @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                    if (req.isForMainFrame() && token != null) {
+                        deliver(Slot.this, token, "{\"error\":" + JSONObject.quote("net::" + err.getDescription()) + "}");
+                    }
+                }
+            });
+            view.layout(0, 0, 1366, 900);
+            // keep the hidden page running at full speed while the screen is off
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            view.onResume();
+            view.resumeTimers();
+        }
     }
 
-    /** start the newest downloaded pages, once no page is being read */
-    void reloadEngineSoon() {
-        main.post(new Runnable() {
-            @Override public void run() {
-                if (engine == null) return;
-                if (token != null) { main.postDelayed(this, 5000); return; }
-                engineReady = false;
-                extractJs = Web.read(CheckerService.this, "extract.js");
-                engine.loadUrl(Web.BASE + "engine.html");
-            }
-        });
-    }
+    private final java.util.Map<String, Slot> slots = new java.util.HashMap<>();
 
     /** called by engine.js: open one product page and read it */
     void scrape(String t, String site, String url, String paramsJson) {
         main.post(() -> {
+            Slot sl = slots.get(site);
             try {
+                if (sl == null) { sl = new Slot(site); slots.put(site, sl); }
                 JSONObject p = new JSONObject(paramsJson);
                 p.put("token", t);
-                params = p.toString();
-                token = t;
-                injections = 0;
-                if (++shopUses > 120) newShop();
-                shop.stopLoading();
-                shop.loadUrl(url);
+                if (++sl.uses > 60) sl.create();
+                sl.params = p.toString();
+                sl.token = t;
+                sl.injections = 0;
+                sl.view.stopLoading();
+                sl.view.loadUrl(url);
+                final Slot fs = sl;
                 final int limit = p.optInt("timeout", 45) + 30;
-                main.postDelayed(() -> { if (t.equals(token)) deliver(t, "{\"error\":\"timeout\"}"); }, limit * 1000L);
-                updateNote("Checking " + site);
+                main.postDelayed(() -> { if (t.equals(fs.token)) deliver(fs, t, "{\"error\":\"timeout\"}"); }, limit * 1000L);
+                updateNote("Checking " + busySites());
             } catch (Exception e) {
-                deliver(t, "{\"error\":" + JSONObject.quote("could not open page: " + e.getMessage()) + "}");
+                if (sl != null) sl.token = t;
+                js("onScrape(" + JSONObject.quote(t) + "," + JSONObject.quote("{\"error\":" + JSONObject.quote("could not open page: " + e.getMessage()) + "}") + ")");
             }
         });
     }
 
-    private void deliver(String t, String json) {
+    private String busySites() {
+        StringBuilder b = new StringBuilder();
+        for (Slot s : slots.values()) if (s.token != null) b.append(b.length() > 0 ? ", " : "").append(s.site);
+        return b.toString();
+    }
+
+    private void deliver(Slot sl, String t, String json) {
         main.post(() -> {
-            if (t == null || !t.equals(token)) return;
-            token = null;
-            shop.stopLoading();
-            shop.loadUrl("about:blank");
+            if (t == null || !t.equals(sl.token)) return;
+            sl.token = null;
+            sl.view.stopLoading();
+            sl.view.loadUrl("about:blank");
             js("onScrape(" + JSONObject.quote(t) + "," + JSONObject.quote(json) + ")");
         });
+    }
+
+    /** is any page being read right now */
+    private boolean reading() {
+        for (Slot s : slots.values()) if (s.token != null) return true;
+        return false;
     }
 
     void updateNote(String text) {

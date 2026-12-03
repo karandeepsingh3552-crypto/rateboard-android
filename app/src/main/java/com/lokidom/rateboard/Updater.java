@@ -68,7 +68,7 @@ public final class Updater {
                 Log.w(CheckerService.TAG, "update check", e);
                 if (!"ready".equals(state) && !"native".equals(state)) {
                     state = "error";
-                    message = "Could not check for updates. Check the internet and try again.";
+                    message = "Could not check for updates (" + e.getMessage() + "). Check the internet and try again.";
                 }
             } finally {
                 lastCheck = System.currentTimeMillis();

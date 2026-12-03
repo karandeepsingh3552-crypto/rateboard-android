@@ -18,7 +18,7 @@ let st = Object.assign({errors: {}, fails: {}, lastCheck: {}, blockedUntil: {}, 
 st.started = now();
 st.checks = 0;
 const due = {}, siteNext = {};
-let busy = null;
+const busy = {};                                 // token -> page being read
 
 function reload() {
   cfg = Object.assign({}, RB.DEFAULTS, load('settings', {}));
@@ -43,32 +43,37 @@ function persist() {
 
 /* ---------- picking the next page ---------- */
 function tick() {
-  if (busy) {
-    if (now() - busy.started > (parseFloat(cfg.page_timeout_seconds) || 45) + 40) onScrape(busy.token, JSON.stringify({error: 'timeout'}));
-    return;
-  }
+  const t = now(), limit = (parseFloat(cfg.page_timeout_seconds) || 45) + 40;
+  for (const [tok, b] of Object.entries(busy)) if (t - b.started > limit) onScrape(tok, JSON.stringify({error: 'timeout'}));
   if (cfg.paused) return;
-  const t = now();
-  let pick = null;
-  for (const [k, when] of Object.entries(due)) {
-    const site = k.split('|')[1];
-    if (when > t || (st.blockedUntil[site] || 0) > t || (siteNext[site] || 0) > t) continue;
-    if (!pick || when < pick[1]) pick = [k, when];
+  // one page per site at a time, several sites side by side
+  const cap = Math.max(1, Math.min(7, parseInt(cfg.parallel_sites, 10) || 3));
+  const busySites = new Set(Object.values(busy).map(b => b.site));
+  while (busySites.size < cap) {
+    let pick = null;
+    for (const [k, when] of Object.entries(due)) {
+      const site = k.split('|')[1];
+      if (busySites.has(site) || when > t || (st.blockedUntil[site] || 0) > t || (siteNext[site] || 0) > t) continue;
+      if (!pick || when < pick[1]) pick = [k, when];
+    }
+    if (!pick) return;
+    const [pid, site] = pick[0].split('|');
+    const prod = byId[pid];
+    if (!prod) { delete due[pick[0]]; continue; }
+    const token = Math.random().toString(36).slice(2) + Date.now();
+    busy[token] = {key: pick[0], site, started: t};
+    busySites.add(site);
+    st.lastCheck[site] = t;
+    A.scrape(token, site, prod.links[site], JSON.stringify({site, sel: RB.SELECTORS[site] || {},
+      timeout: parseFloat(cfg.page_timeout_seconds) || 45}));
   }
-  if (!pick) return;
-  const [pid, site] = pick[0].split('|');
-  const prod = byId[pid];
-  if (!prod) { delete due[pick[0]]; return; }
-  busy = {token: Math.random().toString(36).slice(2) + Date.now(), key: pick[0], started: t};
-  st.lastCheck[site] = t;
-  A.scrape(busy.token, site, prod.links[site], JSON.stringify({site, sel: RB.SELECTORS[site] || {},
-    timeout: parseFloat(cfg.page_timeout_seconds) || 45}));
 }
 
 function onScrape(token, json) {
-  if (!busy || busy.token !== token) return;
-  const key = busy.key, [pid, site] = key.split('|'), prod = byId[pid];
-  busy = null;
+  const b = busy[token];
+  if (!b) return;
+  delete busy[token];
+  const key = b.key, [pid, site] = key.split('|'), prod = byId[pid];
   siteNext[site] = now() + gap(site);
   if (!prod) return;
   let raw;
