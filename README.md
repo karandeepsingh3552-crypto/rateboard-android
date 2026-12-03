@@ -5,7 +5,7 @@ in the background, and alerts that phone. No computer or server needed. Each pho
 and settings.
 
 ## Installing on a phone
-1. Open the **Releases** page of this repository and download the newest `RateBoard-….apk`
+1. Open the **Releases** page of this repository and download `RateBoard.apk` from "Rate Board (latest)"
    (or download it on a computer and send it on WhatsApp).
 2. Open the file on the phone. If Android asks, allow installing apps from this source.
 3. Open Rate Board and allow notifications.
@@ -37,5 +37,12 @@ models between phones or check less often.
 * `java/com/lokidom/rateboard/`: the Android parts (background service with a hidden browser, notifications,
   files)
 
-Every push to `main` builds a new APK on GitHub Actions and publishes it under Releases.
+## Updates (no uninstalling)
+Every push to `main` builds on GitHub Actions and publishes to the `latest` release:
+* `rb-web.json`: the app's screens and checker. Phones download it by themselves (on opening the app, and every
+  6 hours in the background) and show **Update ready, Restart**. Nothing is reinstalled; models and settings stay.
+  If a new version fails to start, the phone goes back to the previous one by itself.
+* `RateBoard.apk`: the full app. Only when the Android (Java) part changes, raise the number in `NATIVE_VERSION`;
+  phones then show **Install**, which installs over the old app and keeps all data.
+Settings > This phone > App version shows the build and has **Check for updates**.
 The signing key is kept only in the repository's encrypted secrets (`RB_KEYSTORE_B64`, `RB_KEYSTORE_PASSWORD`).

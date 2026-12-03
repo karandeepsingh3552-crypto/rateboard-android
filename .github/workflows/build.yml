@@ -1,4 +1,9 @@
-name: Build Rate Board APK
+name: Build Rate Board
+
+# Every push to main builds the app and publishes it on the "latest" release:
+#  - rb-web.json: the app's pages. Installed phones download it by themselves and show "Update ready, Restart".
+#  - RateBoard.apk: the full app, for new phones, and for the rare update where the Android part changed
+#    (NATIVE_VERSION raised). Phones then show "Install", which installs over the old app and keeps all data.
 
 on:
   push:
@@ -7,6 +12,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -29,6 +38,9 @@ jobs:
           for f in core.js engine.js local.js xlsx.js; do node --check "$f"; done
           node -e "new Function('return (' + require('fs').readFileSync('extract.js','utf8') + ')')"
 
+      - name: Stamp the build number
+        run: echo "{\"build\":${GITHUB_RUN_NUMBER}}" > app/src/main/assets/app/build.json
+
       - name: Signing key (from GitHub secrets, if set)
         env:
           KS: ${{ secrets.RB_KEYSTORE_B64 }}
@@ -38,28 +50,41 @@ jobs:
             echo "RB_KEYSTORE_FILE=$RUNNER_TEMP/rb.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Build
+      - name: Build the APK
         env:
           RB_KEYSTORE_PASSWORD: ${{ secrets.RB_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$RB_KEYSTORE_FILE" ]; then
             gradle --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "RateBoard-1.0.${GITHUB_RUN_NUMBER}.apk"
+            cp app/build/outputs/apk/release/app-release.apk RateBoard.apk
           else
-            echo "::warning::No signing key in secrets yet: building a test APK. Each test build has a different key, so uninstall the old one before installing a new one."
+            echo "::warning::No signing key in secrets yet: this is a test APK. App installs over it will fail until the key is added."
             gradle --no-daemon assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "RateBoard-1.0.${GITHUB_RUN_NUMBER}-test.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk RateBoard.apk
           fi
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RateBoard-APK
-          path: RateBoard-*.apk
+      - name: Pack the in-app update
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          node -e '
+            const fs = require("fs"), dir = "app/src/main/assets/app/";
+            const files = {};
+            for (const f of fs.readdirSync(dir)) if (f !== "build.json") files[f] = fs.readFileSync(dir + f, "utf8");
+            fs.writeFileSync("rb-web.json", JSON.stringify({
+              build: Number(process.env.GITHUB_RUN_NUMBER),
+              native: Number(fs.readFileSync("NATIVE_VERSION", "utf8").trim()),
+              notes: (process.env.NOTES || "").split("\n")[0].slice(0, 200),
+              files,
+            }));'
 
-      - name: Publish as a release (download page for the APK)
+      - name: Publish on the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${GITHUB_RUN_NUMBER}" RateBoard-*.apk \
-            --title "Rate Board 1.0.${GITHUB_RUN_NUMBER}" \
-            --notes "Android app. Download the .apk below on the phone, or on a computer and send it on WhatsApp."
+          gh release view latest >/dev/null 2>&1 || gh release create latest --latest \
+            --title "Rate Board (latest)" \
+            --notes "Download RateBoard.apk on the Android phone (or on a computer and send it on WhatsApp). Installed apps update by themselves."
+          # the APK first, so the update file never points to an APK that is not there yet
+          gh release upload latest RateBoard.apk --clobber
+          gh release upload latest rb-web.json --clobber

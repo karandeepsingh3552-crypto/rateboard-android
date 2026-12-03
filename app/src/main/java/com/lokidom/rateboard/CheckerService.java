@@ -18,6 +18,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
@@ -85,7 +86,7 @@ public class CheckerService extends Service {
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RateBoard:checking");
         wake.setReferenceCounted(false);
         wake.acquire();
-        extractJs = asset("app/extract.js");
+        extractJs = Web.read(this, "extract.js");
         setupEngine();
         newShop();
         main.postDelayed(ticker, 4000);
@@ -112,6 +113,7 @@ public class CheckerService extends Service {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (engineReady) js("tick()");
+            if (System.currentTimeMillis() - Updater.lastCheck > 6 * 60 * 60 * 1000L) Updater.check(CheckerService.this, true);
             main.postDelayed(this, 3000);
         }
     };
@@ -128,6 +130,10 @@ public class CheckerService extends Service {
         s.setDomStorageEnabled(true);
         engine.addJavascriptInterface(new Bridge(this, null), "Android");
         engine.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                return Web.serve(CheckerService.this, req.getUrl().toString());
+            }
+
             @Override public void onPageFinished(WebView v, String url) {
                 engineReady = true;
                 List<String> todo;
@@ -136,7 +142,7 @@ public class CheckerService extends Service {
             }
         });
         engine.layout(0, 0, 400, 400);
-        engine.loadUrl("file:///android_asset/app/engine.html");
+        engine.loadUrl(Web.BASE + "engine.html");
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -179,6 +185,19 @@ public class CheckerService extends Service {
             }
         });
         shop.layout(0, 0, 1366, 900);
+    }
+
+    /** start the newest downloaded pages, once no page is being read */
+    void reloadEngineSoon() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (engine == null) return;
+                if (token != null) { main.postDelayed(this, 5000); return; }
+                engineReady = false;
+                extractJs = Web.read(CheckerService.this, "extract.js");
+                engine.loadUrl(Web.BASE + "engine.html");
+            }
+        });
     }
 
     /** called by engine.js: open one product page and read it */

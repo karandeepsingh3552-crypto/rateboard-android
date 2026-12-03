@@ -48,6 +48,22 @@ public class Bridge {
         catch (Exception e) { return "?"; }
     }
 
+    /* ----- updates ----- */
+    @JavascriptInterface public String updateState() { return Updater.stateJson(ctx); }
+
+    @JavascriptInterface public void checkUpdate() { Updater.check(ctx, false); }
+
+    @JavascriptInterface public void applyUpdate() {
+        if (activity instanceof MainActivity) ((MainActivity) activity).restart();
+    }
+
+    @JavascriptInterface public void installUpdate() {
+        if (activity != null) Updater.installApk(activity);
+    }
+
+    /** the screen started fine: keep this version */
+    @JavascriptInterface public void booted() { MainActivity.booted = true; }
+
     /* ----- checker ----- */
     @JavascriptInterface public void scrape(String token, String site, String url, String params) {
         CheckerService s = CheckerService.instance;

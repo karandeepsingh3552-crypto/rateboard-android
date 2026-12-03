@@ -14,6 +14,13 @@ android {
         targetSdk 35
         versionCode runNumber
         versionName "1.0.${runNumber}"
+        // raise NATIVE_VERSION only when the Android (Java) part changes: phones then install the new APK over the old one (data stays);
+        // every other change reaches phones as an in-app update with no install at all
+        buildConfigField 'int', 'NATIVE', rootProject.file('NATIVE_VERSION').text.trim()
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {

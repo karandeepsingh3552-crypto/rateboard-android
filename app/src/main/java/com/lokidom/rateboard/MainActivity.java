@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -41,9 +42,13 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         web.addJavascriptInterface(new Bridge(this, this), "Android");
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                return Web.serve(MainActivity.this, req.getUrl().toString());
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if ("file".equals(u.getScheme())) return false;
+                if (u.toString().startsWith(Web.BASE)) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;    // shop links open in the phone's browser or the shop's app
             }
@@ -61,12 +66,41 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        web.loadUrl("file:///android_asset/app/index.html");
+        load();
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
         }
         if (Store.flag(this, "checking", true)) CheckerService.start(this);
+    }
+
+    static volatile boolean booted = false;
+
+    /** open the screen; if a downloaded update does not start, go back to the APK's own copy */
+    private void load() {
+        booted = false;
+        web.loadUrl(Web.BASE + "index.html");
+        if (Web.usingUpdate(this)) {
+            final int build = Web.updateBuild(this);
+            web.postDelayed(() -> {
+                if (booted || Web.updateBuild(this) != build) return;
+                Store.set(this, "ota_bad", String.valueOf(build));
+                Web.dropUpdate(this);
+                Updater.state = "idle";
+                load();
+            }, 20000);
+        }
+        web.postDelayed(() -> Updater.check(this, true), 8000);
+    }
+
+    /** "Restart" after an update was downloaded */
+    void restart() {
+        runOnUiThread(() -> {
+            Updater.state = "idle";
+            CheckerService s = CheckerService.instance;
+            if (s != null) s.reloadEngineSoon();
+            load();
+        });
     }
 
     @Override
@@ -89,5 +123,6 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("window.rbResume && rbResume()", null);
+        Updater.check(this, true);
     }
 }
