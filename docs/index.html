@@ -190,7 +190,7 @@ function render() {
   const names = Object.fromEntries(cs.map(c => [c.id, c.name || c.login]));
   const K = {login: 'signed in', wrong_password: 'wrong password', device_limit: 'tried an extra phone', created: 'account created', updated: 'account changed',
     device_remove: 'phone removed', device_block: 'phone blocked', device_unblock: 'phone unblocked', tamper: 'AUTO-BLOCKED: tampering', rooted: 'refused: rooted phone',
-    brain_published: 'new brain published', old_app: 'old app shut down on'};
+    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password'};
   $('#events').innerHTML = (S.events || []).slice(0, 60).map(e => `<div class="ev">${new Date(e.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})}
     · <b>${esc(names[e.customer_id] || (e.customer_id ? '?' : 'System'))}</b> ${esc(K[e.kind] || e.kind)}${e.detail && !/^\d+$/.test(e.detail) ? ' · ' + esc(e.detail) : ''}</div>`).join('') || '<div class="sub">Nothing yet.</div>';
 }
