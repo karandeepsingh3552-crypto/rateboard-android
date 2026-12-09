@@ -55,6 +55,15 @@ tr.c:hover td{background:rgba(31,60,136,.04)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .panel h2{font-size:15px;margin:0 0 10px}
 .ev{font-size:13px;color:var(--muted);padding:5px 0;border-top:1px solid var(--line)}
+#fb .panel{margin-bottom:16px}
+#fb h2{display:flex;gap:8px;align-items:center}
+#fb .cnt{background:var(--oos);color:#fff;border-radius:99px;font-size:12px;padding:1px 9px}
+.fbx{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.fbx.fb-problem{border-left-color:var(--oos)}
+.fbx.done{opacity:.6;border-left-color:var(--line)}
+.fbx .h{font-size:13px;color:var(--muted)}
+.fbx .h b{color:var(--text)}
+.fbx p{margin:6px 0 8px;white-space:pre-wrap;word-break:break-word}
 .ev b{color:var(--ink);font-weight:500}
 dialog{border:1px solid var(--line);border-radius:12px;padding:0;background:var(--card);color:var(--ink);width:min(720px,94vw)}
 dialog::backdrop{background:rgba(0,0,0,.4)}
@@ -93,6 +102,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 </form>
 
 <main id="app" class="hidden">
+  <div id="fb"></div>
   <div class="stats" id="stats"></div>
   <div class="bar">
     <button class="btn primary" id="addTrial">Add trial</button>
@@ -210,8 +220,28 @@ async function load() {
   }
 }
 
+let fbAll = false;
+function renderFeedback(cs) {
+  const nm = Object.fromEntries(cs.map(c => [c.id, c]));
+  const fb = S.feedback || [], open = fb.filter(f => !f.done), shown = open.concat(fbAll ? fb.filter(f => f.done).slice(0, 15) : []);
+  document.title = (open.length ? '(' + open.length + ') ' : '') + 'Rate Board admin';
+  $('#fb').innerHTML = !fb.length ? '' : `<div class="panel"><h2>Feedback from customers ${open.length ? `<span class="cnt">${open.length} new</span>` : ''}</h2>
+    ${shown.map(f => { const c = nm[f.customer_id] || {};
+      return `<div class="fbx fb-${f.kind}${f.done ? ' done' : ''}" data-fb="${f.id}"><div class="h"><b>${f.kind === 'problem' ? 'Problem' : 'Suggestion'}</b>
+        · ${esc(c.name || c.login || 'Customer')}${c.login ? ' (' + esc(c.login) + ')' : ''}${c.phone ? ' · ' + esc(c.phone) : ''} · ${ago(f.at)} · ${esc(f.device || '')} · build ${f.build}</div>
+        <p>${esc(f.message)}</p>${f.done ? '<button class="btn small" data-f="open">Mark not done</button>' : '<button class="btn small primary" data-f="done">Mark done</button>'}
+        ${c.phone ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/${(d => d.length === 10 ? '91' + d : d)(String(c.phone).replace(/\D/g, ''))}">Reply on WhatsApp</a>` : ''}</div>`; }).join('') || '<div class="sub">No new feedback.</div>'}
+    ${fb.some(f => f.done) ? `<button class="btn small" data-f="all">${fbAll ? 'Hide done' : 'Show done'}</button>` : ''}</div>`;
+  $('#fb').querySelectorAll('[data-f]').forEach(b => b.onclick = async () => {
+    if (b.dataset.f === 'all') { fbAll = !fbAll; return renderFeedback(cs); }
+    b.disabled = true;
+    try { await rpc('rb_admin_feedback_done', {p_id: +b.closest('[data-fb]').dataset.fb, p_done: b.dataset.f === 'done'}); await load(); }
+    catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+  });
+}
 function render() {
   const cs = S.customers || [];
+  renderFeedback(cs);
   const st = {on: 0, trial: 0, ended: 0, online: 0, phones: 0};
   cs.forEach(c => { const k = state(c)[0]; st[k === 'blocked' ? 'ended' : k]++; c.devices.forEach(d => { if (!d.blocked) st.phones++; if (d.online) st.online++; }); });
   $('#stats').innerHTML = [['Paid active', st.on], ['On trial', st.trial], ['Ended or blocked', st.ended], ['Phones online now', st.online], ['Phones signed in', st.phones]]
@@ -241,7 +271,7 @@ function render() {
   const names = Object.fromEntries(cs.map(c => [c.id, c.name || c.login]));
   const K = {login: 'signed in', wrong_password: 'wrong password', device_limit: 'tried an extra phone', created: 'account created', updated: 'account changed',
     device_remove: 'phone removed', device_block: 'phone blocked', device_unblock: 'phone unblocked', tamper: 'AUTO-BLOCKED: tampering', rooted: 'refused: rooted phone',
-    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password', device_churn: 'REFUSED: login moved to too many new phones today', login_attack: 'many wrong passwords from new phones, new phones paused for an hour'};
+    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password', device_churn: 'REFUSED: login moved to too many new phones today', login_attack: 'many wrong passwords from new phones, new phones paused for an hour', feedback: 'sent feedback'};
   $('#events').innerHTML = (S.events || []).slice(0, 60).map(e => `<div class="ev">${new Date(e.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})}
     · <b>${esc(names[e.customer_id] || (e.customer_id ? '?' : 'System'))}</b> ${esc(K[e.kind] || e.kind)}${e.detail && !/^\d+$/.test(e.detail) ? ' · ' + esc(e.detail) : ''}</div>`).join('') || '<div class="sub">Nothing yet.</div>';
 }
