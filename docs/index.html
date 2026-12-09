@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Rate Board Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{--paper:#F3F5F7;--card:#FFFFFF;--ink:#17202B;--muted:#5E6B7A;--line:#D9DFE6;--brand:#1F3C88;--low:#0E7A43;--low-fill:#DDF3E6;--oos:#B42318;--oos-fill:#FDECEA;--warn:#7A4D00;--warn-fill:#FEF6E4}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--paper:#000000;--card:#0E0F11;--ink:#E8ECF1;--muted:#9AA6B2;--line:#24282E;--brand:#5B7FDB;--low:#3FD18A;--low-fill:#0F2A1D;--oos:#FF7A6E;--oos-fill:#2A1212;--warn:#F0C062;--warn-fill:#2A2110}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans","Segoe UI",sans-serif}
+header{background:#1F3C88;color:#fff;padding:12px 24px;display:flex;align-items:center;gap:12px}
+header b{font-size:18px}
+header .sp{flex:1}
+header span{opacity:.8;font-size:13px}
+main{max-width:1280px;margin:0 auto;padding:20px 24px 60px}
+.btn{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--brand)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{color:var(--oos)}
+.btn.small{padding:4px 10px;font-size:13px}
+header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+input,select{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);width:100%}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.hidden{display:none!important}
+.login{max-width:380px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px;display:grid;gap:12px}
+.err{color:var(--oos);font-size:13px;min-height:18px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.stats b{display:block;font-size:24px}
+.stats span{font-size:13px;color:var(--muted)}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.bar input{max-width:320px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em;background:var(--paper)}
+tr.c:hover td{background:rgba(31,60,136,.04)}
+.tag{font-size:11px;font-weight:600;border-radius:5px;padding:1px 6px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
+.tag.trial{color:var(--warn);background:var(--warn-fill);border-color:transparent}
+.tag.ended,.tag.blocked{color:var(--oos);background:var(--oos-fill);border-color:transparent}
+.tag.on{color:var(--low);background:var(--low-fill);border-color:transparent}
+.sub{font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#B8C2CC;margin-right:6px}
+.dot.on{background:var(--low)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.devs{margin-top:6px}
+.dev{display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0}
+.grid2{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:20px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.panel h2{font-size:15px;margin:0 0 10px}
+.ev{font-size:13px;color:var(--muted);padding:5px 0;border-top:1px solid var(--line)}
+.ev b{color:var(--ink);font-weight:500}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;background:var(--card);color:var(--ink);width:min(720px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:18px 20px}
+.form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.msg{white-space:pre-wrap;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#17202B;color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><b>Rate Board Admin</b><span>KD Enterprises</span><div class="sp"></div><span id="who"></span><button class="btn small hidden" id="out">Sign out</button></header>
+
+<form class="login" id="login">
+  <b style="font-size:18px">Admin sign-in</b>
+  <span class="sub">Only the KD Enterprises admin account can open this. Every action is checked by the server.</span>
+  <label class="f">Email<input name="email" type="email" autocomplete="username" required></label>
+  <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <div class="err" id="lerr"></div>
+  <button class="btn primary">Sign in</button>
+</form>
+
+<main id="app" class="hidden">
+  <div class="stats" id="stats"></div>
+  <div class="bar">
+    <button class="btn primary" id="addTrial">Add trial</button>
+    <button class="btn" id="addPaid">Add paid customer</button>
+    <input id="q" placeholder="Search name, login or phone">
+    <select id="fstate" style="max-width:180px"><option value="">All customers</option><option value="on">Paid active</option><option value="trial">On trial</option><option value="soon">Ending in 3 days</option><option value="ended">Ended or blocked</option></select>
+    <div style="flex:1"></div>
+    <a class="btn" href="https://github.com/karandeepsingh3552-crypto/rateboard-android/releases/download/latest/RateBoard.apk">Download app file</a>
+    <button class="btn" id="refresh">Refresh</button>
+  </div>
+  <div class="err" id="err"></div>
+  <table>
+    <thead><tr><th>Customer</th><th>Plan</th><th>Valid till</th><th>Phones</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="grid2">
+    <div class="panel"><h2>Recent activity</h2><div id="events"></div></div>
+    <div class="panel"><h2>Protection</h2>
+      <p class="sub">A modified app, a debugger or a hacking tool blocks that customer at once.</p>
+      <label style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" id="pReq" style="width:auto"> Only allow the newest app</label>
+      <label style="display:flex;gap:8px"><input type="checkbox" id="pRoot" style="width:auto"> Block rooted phones and emulators</label>
+      <p class="sub" style="margin-top:12px">Brain version on the server: <b id="brainv"></b></p>
+    </div>
+  </div>
+</main>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const URL_ = 'https://nhlyllzxufrdzcxethhf.supabase.co', KEY = 'sb_publishable_v3w9bdsAFcH8I6cyV0MbPQ_jtdtvelu';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const toast = t => { const x = $('#toast'); x.textContent = t; x.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('on'), 2400); };
+const store = {get: k => { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+  set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+const nowS = () => Date.now() / 1000;
+let S = null;
+
+async function auth(body, grant) {
+  const r = await fetch(URL_ + '/auth/v1/token?grant_type=' + grant, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.msg || 'Wrong email or password.');
+  const s = {access: j.access_token, refresh: j.refresh_token, exp: nowS() + (j.expires_in || 3600) - 60, email: (j.user || {}).email};
+  store.set('rbadmin', s);
+  return s;
+}
+async function token() {
+  let s = store.get('rbadmin');
+  if (!s) throw new Error('Sign in first.');
+  if (nowS() > s.exp) s = await auth({refresh_token: s.refresh}, 'refresh_token');
+  return s.access;
+}
+async function rpc(fn, body) {
+  const r = await fetch(URL_ + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token()}, body: JSON.stringify(body || {})});
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (r.status === 401 || r.status === 403) throw new Error('This account is not an admin.');
+  if (!r.ok) throw new Error((j && j.message) || 'Server error ' + r.status);
+  return j;
+}
+
+const fmt = s => new Date(s).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
+const daysLeft = s => Math.ceil((Date.parse(s) - Date.now()) / 86400000);
+const ago = s => { const m = Math.round((Date.now() - Date.parse(s)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago'; };
+function state(c) {
+  if (c.status === 'blocked') return ['blocked', 'Blocked'];
+  if (Date.parse(c.expires_at) <= Date.now()) return ['ended', 'Ended'];
+  return c.trial ? ['trial', 'Trial'] : ['on', 'Active'];
+}
+
+async function load() {
+  $('#err').textContent = '';
+  try {
+    S = await rpc('rb_admin_overview');
+    render();
+    const cfg = await rpc('rb_admin_config', {p_key: null, p_value: null});
+    $('#pReq').checked = cfg.require_integrity === 'true'; $('#pRoot').checked = cfg.block_rooted === 'true';
+  } catch (e) {
+    $('#err').textContent = e.message;
+    if (/admin|Sign in/.test(e.message)) signOut();
+  }
+}
+
+function render() {
+  const cs = S.customers || [];
+  const st = {on: 0, trial: 0, ended: 0, online: 0, phones: 0};
+  cs.forEach(c => { const k = state(c)[0]; st[k === 'blocked' ? 'ended' : k]++; c.devices.forEach(d => { if (!d.blocked) st.phones++; if (d.online) st.online++; }); });
+  $('#stats').innerHTML = [['Paid active', st.on], ['On trial', st.trial], ['Ended or blocked', st.ended], ['Phones online now', st.online], ['Phones signed in', st.phones]]
+    .map(([n, v]) => `<div><b>${v}</b><span>${n}</span></div>`).join('');
+  $('#brainv').textContent = S.brain;
+  const q = $('#q').value.toLowerCase(), f = $('#fstate').value;
+  const list = cs.filter(c => (!q || [c.name, c.login, c.phone].join(' ').toLowerCase().includes(q)) && (!f
+    || (f === 'soon' ? state(c)[0] !== 'ended' && state(c)[0] !== 'blocked' && daysLeft(c.expires_at) <= 3
+      : f === 'ended' ? ['ended', 'blocked'].includes(state(c)[0]) : state(c)[0] === f)));
+  $('#rows').innerHTML = list.map(c => {
+    const [cls, label] = state(c), left = daysLeft(c.expires_at);
+    const used = c.devices.filter(d => !d.blocked).length, on = c.devices.filter(d => d.online).length;
+    return `<tr class="c" data-id="${c.id}">
+      <td><b>${esc(c.name || c.login)}</b><span class="tag ${cls}">${label}</span>${c.locked ? '<span class="tag blocked">Locked</span>' : ''}
+        <div class="sub">Login ${esc(c.login)}${c.phone ? ' · ' + esc(c.phone) : ''}</div>${c.notes ? `<div class="sub">${esc(c.notes)}</div>` : ''}
+        <div class="devs">${c.devices.map(d => `<div class="dev" data-dev="${d.id}"><span class="dot ${d.online ? 'on' : ''}"></span>${esc(d.name || 'Phone')}
+          <span class="sub">build ${d.build} · ${d.online ? 'online now' : 'seen ' + ago(d.last_seen)}</span>${d.blocked ? '<span class="tag blocked">Blocked</span>' : ''}
+          <button class="btn small" data-d="remove">Remove</button><button class="btn small ${d.blocked ? '' : 'danger'}" data-d="${d.blocked ? 'unblock' : 'block'}">${d.blocked ? 'Unblock' : 'Block'}</button></div>`).join('')}</div></td>
+      <td>${esc(c.plan)}</td>
+      <td>${fmt(c.expires_at)}<div class="sub">${left > 0 ? left + ' days left' : 'ended'}</div></td>
+      <td>${used} / ${c.max_devices}${on ? `<div class="sub">${on} online</div>` : ''}</td>
+      <td>${c.last_login ? ago(c.last_login) : '<span class="sub">never</span>'}</td>
+      <td><div class="acts"><button class="btn small" data-a="edit">Edit</button><button class="btn small" data-a="ext30">+30 days</button><button class="btn small" data-a="ext7">+7 days</button>
+        <button class="btn small" data-a="welcome">Welcome card</button>
+        <button class="btn small ${c.status === 'blocked' ? '' : 'danger'}" data-a="${c.status === 'blocked' ? 'unblock' : 'block'}">${c.status === 'blocked' ? 'Unblock' : 'Block'}</button></div></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="sub">No customers match.</td></tr>';
+  const names = Object.fromEntries(cs.map(c => [c.id, c.name || c.login]));
+  const K = {login: 'signed in', wrong_password: 'wrong password', device_limit: 'tried an extra phone', created: 'account created', updated: 'account changed',
+    device_remove: 'phone removed', device_block: 'phone blocked', device_unblock: 'phone unblocked', tamper: 'AUTO-BLOCKED: tampering', rooted: 'refused: rooted phone',
+    brain_published: 'new brain published'};
+  $('#events').innerHTML = (S.events || []).slice(0, 60).map(e => `<div class="ev">${new Date(e.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})}
+    · <b>${esc(names[e.customer_id] || (e.customer_id ? '?' : 'System'))}</b> ${esc(K[e.kind] || e.kind)}${e.detail && !/^\d+$/.test(e.detail) ? ' · ' + esc(e.detail) : ''}</div>`).join('') || '<div class="sub">Nothing yet.</div>';
+}
+
+const genPass = () => { const ch = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint8Array(8); crypto.getRandomValues(b); return [...b].map(x => ch[x % ch.length]).join(''); };
+const isoDay = s => new Date(Date.parse(s) + 330 * 60000).toISOString().slice(0, 10);
+
+function edit(c, preset) {
+  const d = c || Object.assign({login: '', name: '', phone: '', plan: 'Trial', max_devices: 1, trial: true, status: 'active', notes: '', expires_at: new Date(Date.now() + 7 * 86400000).toISOString()}, preset || {});
+  const plans = ['Trial', 'Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'Owner'];
+  $('#dlgBody').innerHTML = `<h2 style="margin:0">${c ? 'Edit ' + esc(c.name || c.login) : 'New customer'}</h2>
+    <p class="sub">${c ? 'Leave the password empty to keep it. A new password signs all their phones out.' : 'You will get a welcome card and message to send after saving.'}</p>
+    <div class="form">
+      <label class="f">Login ID<input id="e_login" value="${esc(d.login)}" placeholder="e.g. their mobile number"></label>
+      <label class="f">Name<input id="e_name" value="${esc(d.name)}"></label>
+      <label class="f">Phone<input id="e_phone" value="${esc(d.phone)}"></label>
+      <label class="f">Plan<select id="e_plan">${plans.concat(plans.includes(d.plan) ? [] : [d.plan]).map(p => `<option ${p === d.plan ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+      <label class="f">Phones allowed<input id="e_max" value="${d.max_devices}"></label>
+      <label class="f">Valid till<input id="e_exp" type="date" value="${isoDay(d.expires_at)}"></label>
+      <label class="f">Status<select id="e_status"><option value="active" ${d.status === 'active' ? 'selected' : ''}>Active</option><option value="blocked" ${d.status === 'blocked' ? 'selected' : ''}>Blocked</option></select></label>
+      <label class="f">Password<input id="e_pass" value="${c ? '' : genPass()}" placeholder="${c ? 'unchanged' : ''}"></label>
+      <label class="f">Free trial<select id="e_trial"><option value="1" ${d.trial ? 'selected' : ''}>Yes</option><option value="0" ${d.trial ? '' : 'selected'}>No</option></select></label>
+    </div>
+    <label class="f">Notes<input id="e_notes" value="${esc(d.notes)}" placeholder="payment, UPI ref, shop name"></label>
+    <div class="err" id="e_err"></div>
+    <div class="acts"><button class="btn primary" id="e_save">${c ? 'Save' : 'Create login'}</button><button class="btn" id="e_gen">New password</button>
+      <button class="btn" id="e_cancel">Cancel</button>${c ? '<button class="btn danger" id="e_del">Delete customer</button>' : ''}</div>`;
+  $('#dlg').showModal();
+  $('#e_gen').onclick = () => { $('#e_pass').value = genPass(); };
+  $('#e_cancel').onclick = () => $('#dlg').close();
+  $('#e_plan').onchange = () => { $('#e_trial').value = $('#e_plan').value === 'Trial' ? '1' : '0'; };
+  $('#e_save').onclick = async () => {
+    const login = $('#e_login').value.trim().toLowerCase(), max = parseInt($('#e_max').value, 10), pass = $('#e_pass').value.trim();
+    if (login.length < 3) return $('#e_err').textContent = 'Login ID needs at least 3 characters.';
+    if (!(max >= 1 && max <= 100)) return $('#e_err').textContent = 'Phones allowed: 1 to 100.';
+    if (!c && pass.length < 6) return $('#e_err').textContent = 'Password needs at least 6 characters.';
+    const data = {name: $('#e_name').value.trim(), login, password: pass, till: fmt($('#e_exp').value + 'T12:00:00+05:30'), plan: $('#e_plan').value, phones: max, trial: $('#e_trial').value === '1'};
+    try {
+      await rpc('rb_admin_save_customer', {p_id: c ? c.id : null, p_login: login, p_name: data.name, p_phone: $('#e_phone').value.trim(), p_plan: data.plan, p_max_devices: max,
+        p_expires_at: $('#e_exp').value + 'T23:59:59+05:30', p_trial: data.trial, p_status: $('#e_status').value, p_notes: $('#e_notes').value.trim(), p_password: pass || null});
+      await load();
+      if (pass) welcome(data); else $('#dlg').close();
+    } catch (e) { $('#e_err').textContent = /duplicate|unique/i.test(e.message) ? 'That login ID is already taken.' : e.message; }
+  };
+  if (c) $('#e_del').onclick = async ev => {
+    if (ev.target.dataset.sure !== '1') { ev.target.dataset.sure = '1'; ev.target.textContent = 'Click again: delete for good'; return; }
+    try { await rpc('rb_admin_delete_customer', {p_id: c.id}); $('#dlg').close(); load(); } catch (e) { $('#e_err').textContent = e.message; }
+  };
+}
+
+function welcome(d) {
+  const msg = `Rate Board login\nLogin ID: ${d.login}\nPassword: ${d.password || 'as sent to you earlier'}\nValid till: ${d.till}\nInstall the RateBoard app file sent with this message, open it and sign in.\nHelp: KD Enterprises 8178607266`;
+  $('#dlgBody').innerHTML = `<h2 style="margin:0 0 6px">Send to ${esc(d.name || d.login)}</h2>
+    <p class="sub">On WhatsApp Web: send the card picture, the app file and this message.${d.password ? ' You cannot see the password again later.' : ''}</p>
+    <canvas id="cardc" style="width:100%;max-width:300px;border:1px solid var(--line);border-radius:8px;display:block;margin:10px 0"></canvas>
+    <div class="msg" id="msg">${esc(msg)}</div>
+    <div class="acts" style="margin-top:12px"><button class="btn primary" id="w_card">Download card</button><a class="btn" href="https://github.com/karandeepsingh3552-crypto/rateboard-android/releases/download/latest/RateBoard.apk">Download app file</a>
+      <button class="btn" id="w_copy">Copy message</button><button class="btn" id="w_close">Done</button></div>`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+  RBCARD.welcomeCard(d).then(b64 => {
+    const img = new Image(); img.onload = () => { const cv = $('#cardc'); cv.width = img.width; cv.height = img.height; cv.getContext('2d').drawImage(img, 0, 0); };
+    img.src = 'data:image/png;base64,' + b64;
+    $('#w_card').onclick = () => { const a = document.createElement('a'); a.href = img.src; a.download = 'RateBoard-' + d.login.replace(/[^a-z0-9]+/gi, '-') + '.png'; a.click(); };
+  });
+  $('#w_copy').onclick = async () => { try { await navigator.clipboard.writeText(msg); toast('Message copied.'); } catch (e) { toast('Select the message and copy it.'); } };
+  $('#w_close').onclick = () => $('#dlg').close();
+}
+
+async function quick(c, ch) {
+  await rpc('rb_admin_save_customer', Object.assign({p_id: c.id, p_login: c.login, p_name: c.name, p_phone: c.phone, p_plan: c.plan, p_max_devices: c.max_devices,
+    p_expires_at: c.expires_at, p_trial: c.trial, p_status: c.status, p_notes: c.notes, p_password: null}, ch));
+}
+$('#rows').onclick = async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const c = S.customers.find(x => String(x.id) === b.closest('tr').dataset.id); if (!c) return;
+  $('#err').textContent = '';
+  try {
+    if (b.dataset.a === 'edit') return edit(c);
+    if (b.dataset.a === 'welcome') return welcome({name: c.name, login: c.login, password: '', till: fmt(c.expires_at), plan: c.plan, phones: c.max_devices, trial: c.trial});
+    if (b.dataset.a === 'ext30' || b.dataset.a === 'ext7') {
+      await quick(c, {p_expires_at: new Date(Math.max(Date.now(), Date.parse(c.expires_at)) + (b.dataset.a === 'ext30' ? 30 : 7) * 86400000).toISOString()}); toast('Extended.');
+    }
+    if (b.dataset.a === 'block' || b.dataset.a === 'unblock') {
+      if (b.dataset.a === 'block' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again to block'; return; }
+      await quick(c, {p_status: b.dataset.a === 'block' ? 'blocked' : 'active'});
+    }
+    if (b.dataset.d) {
+      if (b.dataset.d !== 'unblock' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again'; return; }
+      await rpc('rb_admin_device', {p_device_id: +b.closest('.dev').dataset.dev, p_action: b.dataset.d});
+    }
+    load();
+  } catch (e) { $('#err').textContent = e.message; }
+};
+['pReq', 'pRoot'].forEach(id => { $('#' + id).onchange = async ev => {
+  try { await rpc('rb_admin_config', {p_key: id === 'pReq' ? 'require_integrity' : 'block_rooted', p_value: ev.target.checked ? 'true' : 'false'}); toast('Saved.'); }
+  catch (e) { ev.target.checked = !ev.target.checked; $('#err').textContent = e.message; }
+}; });
+$('#addTrial').onclick = () => edit(null);
+$('#addPaid').onclick = () => edit(null, {plan: 'Monthly', trial: false, expires_at: new Date(Date.now() + 30 * 86400000).toISOString()});
+$('#refresh').onclick = load;
+$('#q').oninput = render; $('#fstate').onchange = render;
+
+function signedIn() {
+  const s = store.get('rbadmin');
+  $('#login').classList.toggle('hidden', !!s); $('#app').classList.toggle('hidden', !s); $('#out').classList.toggle('hidden', !s);
+  $('#who').textContent = s ? s.email || '' : '';
+  if (s) load();
+}
+function signOut() { store.set('rbadmin', null); S = null; signedIn(); }
+$('#out').onclick = signOut;
+$('#login').onsubmit = async ev => {
+  ev.preventDefault(); $('#lerr').textContent = '';
+  try { await auth({email: ev.target.email.value.trim(), password: ev.target.password.value}, 'password'); await rpc('rb_admin_overview'); ev.target.password.value = ''; signedIn(); }
+  catch (e) { store.set('rbadmin', null); $('#lerr').textContent = e.message; }
+};
+setInterval(() => { if (S && !document.hidden && !$('#dlg').open) load(); }, 60000);
+signedIn();
+</script>
+<script src="card.js"></script>
+</body>
+</html>
