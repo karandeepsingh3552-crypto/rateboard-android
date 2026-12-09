@@ -154,6 +154,10 @@ async function authApi(path, method, body) {
   if (!r.ok) throw new Error(j.msg || j.error_description || j.message || 'Could not reach the sign-in server.');
   return j;
 }
+const qrSrc = q => { q = String(q || ''); if (!q) return ''; const i = q.indexOf(',');
+  if (q.startsWith('data:image/svg') && i > 0 && q.slice(i + 1).trim().startsWith('<')) return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.slice(i + 1));
+  if (q.trim().startsWith('<svg')) return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q);
+  return q; };
 let mfaFactor = null;
 /* after the password: ask for the authenticator code, or set the authenticator up the first time */
 async function secondStep() {
@@ -170,7 +174,7 @@ async function secondStep() {
   } else {
     const j = await authApi('factors', 'POST', {factor_type: 'totp', friendly_name: 'Rate Board admin ' + new Date().toISOString().slice(0, 16), issuer: 'Rate Board'});
     mfaFactor = j.id; $('#mfaTitle').textContent = 'Turn on two-step sign-in';
-    $('#mfaQr').src = (j.totp || {}).qr_code || ''; $('#mfaKey').textContent = String((j.totp || {}).secret || '').replace(/(.{4})/g, '$1 ').trim();
+    $('#mfaQr').src = qrSrc((j.totp || {}).qr_code); $('#mfaKey').textContent = String((j.totp || {}).secret || '').replace(/(.{4})/g, '$1 ').trim();
     $('#mfaSetup').classList.remove('hidden'); $('#mfaHint').classList.add('hidden');
   }
   $('#mfa').elements.code.value = ''; $('#mfa').elements.code.focus();
