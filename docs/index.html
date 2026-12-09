@@ -30,6 +30,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .hidden{display:none!important}
 .login{max-width:380px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px;display:grid;gap:12px}
 .err{color:var(--oos);font-size:13px;min-height:18px}
+#mfa.hidden{display:none!important}
 .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
 .stats div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
 .stats b{display:block;font-size:24px}
@@ -74,6 +75,21 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
   <div class="err" id="lerr"></div>
   <button class="btn primary">Sign in</button>
+</form>
+<form class="login hidden" id="mfa">
+  <b style="font-size:18px" id="mfaTitle">Enter your 6-digit code</b>
+  <div id="mfaSetup" class="hidden" style="display:grid;gap:10px">
+    <ol style="margin:0;padding-left:18px;color:var(--muted);font-size:14px;display:grid;gap:4px">
+      <li>Install Google Authenticator or Microsoft Authenticator on your phone.</li>
+      <li>In it, tap Add and scan this code (or type the key under it).</li>
+      <li>Type the 6-digit code it shows. You will need a code every time you sign in as admin.</li></ol>
+    <img id="mfaQr" alt="Code to scan with the authenticator app" style="width:180px;height:180px;background:#fff;border-radius:8px;padding:6px">
+    <div id="mfaKey" style="font:600 15px/1.4 ui-monospace,Menlo,monospace;letter-spacing:1px;word-break:break-all;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 8px"></div>
+  </div>
+  <span class="sub" id="mfaHint">Open your authenticator app and type the code shown for Rate Board.</span>
+  <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required style="font-size:20px;letter-spacing:6px;text-align:center;max-width:180px">
+  <div class="err" id="merr"></div>
+  <div style="display:flex;gap:8px"><button class="btn primary">Confirm</button><button class="btn" type="button" id="mfaCancel">Cancel</button></div>
 </form>
 
 <main id="app" class="hidden">
@@ -131,9 +147,38 @@ async function token() {
   if (nowS() > s.exp) s = await auth({refresh_token: s.refresh}, 'refresh_token');
   return s.access;
 }
+const aalOf = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal || 'aal1'; } catch (e) { return 'aal1'; } };
+async function authApi(path, method, body) {
+  const r = await fetch(URL_ + '/auth/v1/' + path, {method, headers: {apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.msg || j.error_description || j.message || 'Could not reach the sign-in server.');
+  return j;
+}
+let mfaFactor = null;
+/* after the password: ask for the authenticator code, or set the authenticator up the first time */
+async function secondStep() {
+  // only an admin account goes on to the code step
+  const r = await fetch(URL_ + '/rest/v1/rpc/rb_admin_overview', {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token()}, body: '{}'});
+  const t = await r.text();
+  if (r.ok) { signedIn(); return; }
+  if (!/6-digit code/.test(t)) throw new Error('This account is not an admin.');
+  const u = await authApi('user', 'GET');
+  const f = (u.factors || []).find(x => x.factor_type === 'totp' && x.status === 'verified');
+  $('#login').classList.add('hidden'); $('#mfa').classList.remove('hidden'); $('#merr').textContent = '';
+  if (f) {
+    mfaFactor = f.id; $('#mfaTitle').textContent = 'Enter your 6-digit code'; $('#mfaSetup').classList.add('hidden'); $('#mfaHint').classList.remove('hidden');
+  } else {
+    const j = await authApi('factors', 'POST', {factor_type: 'totp', friendly_name: 'Rate Board admin ' + new Date().toISOString().slice(0, 16), issuer: 'Rate Board'});
+    mfaFactor = j.id; $('#mfaTitle').textContent = 'Turn on two-step sign-in';
+    $('#mfaQr').src = (j.totp || {}).qr_code || ''; $('#mfaKey').textContent = String((j.totp || {}).secret || '').replace(/(.{4})/g, '$1 ').trim();
+    $('#mfaSetup').classList.remove('hidden'); $('#mfaHint').classList.add('hidden');
+  }
+  $('#mfa').elements.code.value = ''; $('#mfa').elements.code.focus();
+}
 async function rpc(fn, body) {
   const r = await fetch(URL_ + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token()}, body: JSON.stringify(body || {})});
   const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (j && /6-digit code/.test(j.message || '')) { store.set('rbadmin', null); throw new Error('Sign in again and enter your 6-digit code.'); }
   if (r.status === 401 || r.status === 403) throw new Error('This account is not an admin.');
   if (!r.ok) throw new Error((j && j.message) || 'Server error ' + r.status);
   return j;
@@ -192,7 +237,7 @@ function render() {
   const names = Object.fromEntries(cs.map(c => [c.id, c.name || c.login]));
   const K = {login: 'signed in', wrong_password: 'wrong password', device_limit: 'tried an extra phone', created: 'account created', updated: 'account changed',
     device_remove: 'phone removed', device_block: 'phone blocked', device_unblock: 'phone unblocked', tamper: 'AUTO-BLOCKED: tampering', rooted: 'refused: rooted phone',
-    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password', device_churn: 'REFUSED: login moved to too many new phones today'};
+    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password', device_churn: 'REFUSED: login moved to too many new phones today', login_attack: 'many wrong passwords from new phones, new phones paused for an hour'};
   $('#events').innerHTML = (S.events || []).slice(0, 60).map(e => `<div class="ev">${new Date(e.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})}
     · <b>${esc(names[e.customer_id] || (e.customer_id ? '?' : 'System'))}</b> ${esc(K[e.kind] || e.kind)}${e.detail && !/^\d+$/.test(e.detail) ? ' · ' + esc(e.detail) : ''}</div>`).join('') || '<div class="sub">Nothing yet.</div>';
 }
@@ -296,7 +341,9 @@ $('#refresh').onclick = load;
 $('#q').oninput = render; $('#fstate').onchange = render;
 
 function signedIn() {
-  const s = store.get('rbadmin');
+  let s = store.get('rbadmin');
+  if (s && aalOf(s.access) !== 'aal2') s = null;     // password only: the code step is still owed
+  $('#mfa').classList.add('hidden');
   $('#login').classList.toggle('hidden', !!s); $('#app').classList.toggle('hidden', !s); $('#out').classList.toggle('hidden', !s);
   $('#who').textContent = s ? s.email || '' : '';
   if (s) load();
@@ -305,9 +352,24 @@ function signOut() { store.set('rbadmin', null); S = null; signedIn(); }
 $('#out').onclick = signOut;
 $('#login').onsubmit = async ev => {
   ev.preventDefault(); $('#lerr').textContent = '';
-  try { await auth({email: ev.target.email.value.trim(), password: ev.target.password.value}, 'password'); await rpc('rb_admin_overview'); ev.target.password.value = ''; signedIn(); }
+  try { await auth({email: ev.target.email.value.trim(), password: ev.target.password.value}, 'password'); ev.target.password.value = ''; await secondStep(); }
   catch (e) { store.set('rbadmin', null); $('#lerr').textContent = e.message; }
 };
+$('#mfa').onsubmit = async ev => {
+  ev.preventDefault(); $('#merr').textContent = '';
+  const code = ev.target.code.value.replace(/\D/g, '');
+  if (code.length !== 6) { $('#merr').textContent = 'Type the 6-digit code from the authenticator app.'; return; }
+  try {
+    const ch = await authApi('factors/' + mfaFactor + '/challenge', 'POST', {});
+    let j;
+    try { j = await authApi('factors/' + mfaFactor + '/verify', 'POST', {challenge_id: ch.id, code}); }
+    catch (e) { throw new Error(/invalid|expired|code/i.test(e.message) ? 'Wrong or old code. Wait for a new code and try again.' : e.message); }
+    const prev = store.get('rbadmin') || {};
+    store.set('rbadmin', {access: j.access_token, refresh: j.refresh_token, exp: nowS() + (j.expires_in || 3600) - 60, email: (j.user || {}).email || prev.email});
+    await rpc('rb_admin_overview'); signedIn();
+  } catch (e) { $('#merr').textContent = e.message; }
+};
+$('#mfaCancel').onclick = () => { store.set('rbadmin', null); $('#mfa').classList.add('hidden'); $('#login').classList.remove('hidden'); };
 setInterval(() => { if (S && !document.hidden && !$('#dlg').open) load(); }, 60000);
 signedIn();
 </script>
