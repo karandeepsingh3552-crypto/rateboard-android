@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nhlyllzxufrdzcxethhf.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Rate Board Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -190,7 +192,7 @@ function render() {
   const names = Object.fromEntries(cs.map(c => [c.id, c.name || c.login]));
   const K = {login: 'signed in', wrong_password: 'wrong password', device_limit: 'tried an extra phone', created: 'account created', updated: 'account changed',
     device_remove: 'phone removed', device_block: 'phone blocked', device_unblock: 'phone unblocked', tamper: 'AUTO-BLOCKED: tampering', rooted: 'refused: rooted phone',
-    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password'};
+    brain_published: 'new brain published', old_app: 'old app shut down on', password_changed: 'changed their password', device_churn: 'REFUSED: login moved to too many new phones today'};
   $('#events').innerHTML = (S.events || []).slice(0, 60).map(e => `<div class="ev">${new Date(e.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})}
     · <b>${esc(names[e.customer_id] || (e.customer_id ? '?' : 'System'))}</b> ${esc(K[e.kind] || e.kind)}${e.detail && !/^\d+$/.test(e.detail) ? ' · ' + esc(e.detail) : ''}</div>`).join('') || '<div class="sub">Nothing yet.</div>';
 }
