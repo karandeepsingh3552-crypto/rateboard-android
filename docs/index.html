@@ -124,6 +124,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <p class="sub">A modified app, a debugger or a hacking tool blocks that customer at once.</p>
       <label style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" id="pReq" style="width:auto"> Only allow the newest app</label>
       <label style="display:flex;gap:8px"><input type="checkbox" id="pRoot" style="width:auto"> Block rooted phones and emulators</label>
+      <label style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" id="pDesk" style="width:auto"> Allow the Windows app (a PC uses one of the customer's device slots)</label>
       <p class="sub" style="margin-top:12px">Brain version on the server: <b id="brainv"></b></p>
     </div>
   </div>
@@ -213,7 +214,7 @@ async function load() {
     S = await rpc('rb_admin_overview');
     render();
     const cfg = await rpc('rb_admin_config', {p_key: null, p_value: null});
-    $('#pReq').checked = cfg.require_integrity === 'true'; $('#pRoot').checked = cfg.block_rooted === 'true';
+    $('#pReq').checked = cfg.require_integrity === 'true'; $('#pRoot').checked = cfg.block_rooted === 'true'; $('#pDesk').checked = cfg.allow_desktop !== 'false';
   } catch (e) {
     $('#err').textContent = e.message;
     if (/admin|Sign in/.test(e.message)) signOut();
@@ -365,8 +366,8 @@ $('#rows').onclick = async ev => {
     load();
   } catch (e) { $('#err').textContent = e.message; }
 };
-['pReq', 'pRoot'].forEach(id => { $('#' + id).onchange = async ev => {
-  try { await rpc('rb_admin_config', {p_key: id === 'pReq' ? 'require_integrity' : 'block_rooted', p_value: ev.target.checked ? 'true' : 'false'}); toast('Saved.'); }
+['pReq', 'pRoot', 'pDesk'].forEach(id => { $('#' + id).onchange = async ev => {
+  try { await rpc('rb_admin_config', {p_key: {pReq: 'require_integrity', pRoot: 'block_rooted', pDesk: 'allow_desktop'}[id], p_value: ev.target.checked ? 'true' : 'false'}); toast('Saved.'); }
   catch (e) { ev.target.checked = !ev.target.checked; $('#err').textContent = e.message; }
 }; });
 $('#addTrial').onclick = () => edit(null);
