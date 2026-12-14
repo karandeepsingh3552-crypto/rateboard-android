@@ -375,7 +375,8 @@ $('#rows').onclick = async ev => {
   $('#err').textContent = '';
   try {
     if (b.dataset.a === 'edit') return edit(c);
-    if (b.dataset.a === 'welcome') return welcome({name: c.name, login: c.login, password: '', till: fmt(c.expires_at), plan: c.plan, phones: c.max_devices, trial: c.trial});
+    if (b.dataset.a === 'welcome') { let pw = ''; try { pw = ((await rpc('rb_admin_card_pw', {p_id: c.id})) || {}).password || ''; } catch (e) { pw = ''; }
+      return welcome({name: c.name, login: c.login, password: pw, till: fmt(c.expires_at), plan: c.plan, phones: c.max_devices, trial: c.trial}); }
     if (b.dataset.a === 'ext30' || b.dataset.a === 'ext7') {
       await quick(c, {p_expires_at: new Date(Math.max(Date.now(), Date.parse(c.expires_at)) + (b.dataset.a === 'ext30' ? 30 : 7) * 86400000).toISOString()}); toast('Extended.');
     }
